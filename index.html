@@ -69,7 +69,9 @@
   /* ---------- 뷰어(아이폰) ---------- */
   #stage{position:absolute;inset:0;touch-action:none;overflow:hidden}
   #remoteWrap{position:absolute;inset:0;overflow:hidden;transform-origin:0 0;will-change:transform}
-  .cropbox{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden}
+  /* Safari: 둥근 모서리·확대된 부모 안에서 영상이 상자 밖으로 삐져나와 버튼을 덮는 버그 방지 → 강제로 잘라내기 */
+  .cropbox{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;
+    isolation:isolate;-webkit-mask-image:-webkit-radial-gradient(white,black);transform:translateZ(0)}
   .cropbox video{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;background:#000}
   #remote{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;
     transform-origin:0 0;will-change:transform;background:#000}
@@ -121,10 +123,15 @@
   #records{position:fixed;inset:0;z-index:45;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;
     padding:calc(env(safe-area-inset-top, 0px) + 22px) 14px max(20px,env(safe-area-inset-bottom))}
   .rhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-  .rhead b{font-size:20px}
+  .rhead b{font-size:20px;min-width:0}
+  .rhead button{white-space:nowrap;flex-shrink:0}
   .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}
   .chips button{white-space:nowrap;font-size:14px;padding:8px 12px}
-  .tlbox{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center}
+  .tlbox{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;
+    isolation:isolate;-webkit-mask-image:-webkit-radial-gradient(white,black)}
+  /* 버튼·막대는 항상 영상보다 위 층에 (영상이 혹시 삐져나와도 눌리게) */
+  #replayModal .rhead,#replayModal .rpctl,#replayModal .rpkeep,#replayModal #rpRanges,#replayModal #rpHint,
+  #records .rhead,#records .rsec,#records #rSessions,#records #tlCtl,#records #rClips,#records #rMore{position:relative;z-index:6}
   .tlbox img{width:100%;height:100%;object-fit:contain}
   .tlbox .pill{position:absolute;left:8px;top:8px}
   .tlctl{display:flex;align-items:center;gap:8px;margin:10px 0 16px}
@@ -176,7 +183,7 @@
   #rpStage{touch-action:pan-y}
   #rpWrap{position:absolute;inset:0;transform-origin:0 0;will-change:transform}
   #rpTime{z-index:3;pointer-events:none}
-  .fsbtn{position:absolute;right:8px;top:8px;z-index:4;padding:6px 10px;font-size:13px;border-radius:10px}
+  .fsbtn{position:absolute;right:8px;top:8px;z-index:7;padding:6px 10px;font-size:13px;border-radius:10px}
   /* 전체화면 모드 */
   #replayModal.fs{padding:0;overflow:hidden;background:#000}
   #replayModal.fs .rhead,#replayModal.fs #rpRanges,#replayModal.fs .rpkeep,#replayModal.fs #rpHint{display:none}
@@ -526,7 +533,7 @@
    ===================================================================== */
 "use strict";
 
-const APP_VERSION = "2026-11-28.34";   // 아이패드/아이폰 버전이 다르면 경고
+const APP_VERSION = "2026-12-01.35";   // 아이패드/아이폰 버전이 다르면 경고
 const PEERJS_URL = "https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js";
 // 기본값(빈 객체) = PeerJS 무료 공개 서버 사용. 직접 서버를 돌릴 때만 host/port 등을 넣으면 됨
 const PEER_OPTIONS = {};
@@ -2948,7 +2955,9 @@ $("rpKeep").onchange = (e) => {
 function rpFitDuration() {
   const v = $("rpVideo");
   if (RP.segs.length !== 1) return;
-  if (v.duration === Infinity) {
+  // 길이를 모르는 영상(크롬 webm)만 끝으로 한 번 이동해서 알아냄. Safari(mp4)는 건너뛰고, 같은 영상에서 한 번만
+  if (v.duration === Infinity && !(RP.blob?.type || "").includes("mp4") && RP.fitSrc !== v.src) {
+    RP.fitSrc = v.src;
     const back = () => { v.removeEventListener("durationchange", back); clearTimeout(t); try { v.currentTime = 0; } catch (_) {} };
     const t = setTimeout(back, 1500);     // 길이를 못 알아내도 1.5초 뒤엔 처음으로 되돌리기
     v.addEventListener("durationchange", back);
